@@ -153,13 +153,105 @@ document.getElementById('save').onclick=()=>{localStorage.setItem('brasilSinSorp
     }
     submit.disabled=false; submit.textContent='Ingresar';
   });
+    let passwordSetupShown = false;
+
+  function showPasswordSetup(){
+    if(passwordSetupShown) return;
+    passwordSetupShown = true;
+
+    app.classList.add('app-locked');
+    screen.style.display = 'block';
+    form.style.display = 'none';
+
+    const setupBox = document.createElement('div');
+    setupBox.style.marginTop = '20px';
+
+    const title = document.createElement('h3');
+    title.textContent = 'Elegí tu contraseña';
+
+    const newPassword = document.createElement('input');
+    newPassword.type = 'password';
+    newPassword.placeholder = 'Nueva contraseña';
+    newPassword.required = true;
+    newPassword.minLength = 6;
+    newPassword.style.display = 'block';
+    newPassword.style.width = '100%';
+    newPassword.style.margin = '12px 0';
+
+    const confirmPassword = document.createElement('input');
+    confirmPassword.type = 'password';
+    confirmPassword.placeholder = 'Repetí tu contraseña';
+    confirmPassword.required = true;
+    confirmPassword.minLength = 6;
+    confirmPassword.style.display = 'block';
+    confirmPassword.style.width = '100%';
+    confirmPassword.style.margin = '12px 0';
+
+    const saveButton = document.createElement('button');
+    saveButton.type = 'button';
+    saveButton.textContent = 'Guardar contraseña';
+
+    setupBox.append(title, newPassword, confirmPassword, saveButton);
+    screen.appendChild(setupBox);
+    showMessage('Creá una contraseña para tu cuenta.');
+
+    saveButton.addEventListener('click', async function(){
+      if(newPassword.value.length < 6){
+        showMessage('La contraseña debe tener al menos 6 caracteres.');
+        return;
+      }
+
+      if(newPassword.value !== confirmPassword.value){
+        showMessage('Las contraseñas no coinciden.');
+        return;
+      }
+
+      saveButton.disabled = true;
+      saveButton.textContent = 'Guardando…';
+
+      const {error} = await supabaseClient.auth.updateUser({
+        password: newPassword.value
+      });
+
+      if(error){
+        showMessage('No se pudo guardar la contraseña. Intentá nuevamente.');
+        saveButton.disabled = false;
+        saveButton.textContent = 'Guardar contraseña';
+        return;
+      }
+
+      await supabaseClient.auth.signOut();
+      setupBox.remove();
+      form.style.display = '';
+      passwordSetupShown = false;
+      showLogin('¡Contraseña creada! Tu acceso deberá ser habilitado antes de poder ingresar.');
+    });
+  }
+
+  const invitationFlow = /type=(invite|recovery)/i.test(window.location.hash);
+
   supabaseClient.auth.getSession().then(async function(result){
-    if(result.error){showLogin('No pudimos recuperar tu sesión. Ingresá nuevamente.');return;}
-    if(result.data.session){await verifyAccess(result.data.session.user);}
-    else showLogin();
+    if(result.error){
+      showLogin('No pudimos recuperar tu sesión. Ingresá nuevamente.');
+      return;
+    }
+
+    if(invitationFlow && result.data.session){
+      showPasswordSetup();
+    }else if(result.data.session){
+      await verifyAccess(result.data.session.user);
+    }else{
+      showLogin();
+    }
   });
+
   supabaseClient.auth.onAuthStateChange(function(event,session){
-    if(event==='SIGNED_OUT') showLogin('Cerraste la sesión. Para volver a ingresar, completá tus datos.');
+    if(event==='PASSWORD_RECOVERY' && session){
+      showPasswordSetup();
+    }
+    if(event==='SIGNED_OUT'){
+      showLogin('Cerraste la sesión. Para volver a ingresar, completá tus datos.');
+    }
   });
 })();
 </script></body></html>
